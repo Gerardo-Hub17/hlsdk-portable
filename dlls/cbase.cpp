@@ -137,6 +137,13 @@ int Server_GetPhysicsInterface( int version, server_physics_api_t *api, physics_
 }
 #endif
 
+// a monster that the game refuses to keep, in the co-op trace
+static void CoopSpawnRejected( CBaseEntity *pEntity, const char *why )
+{
+	if( pEntity && pEntity->pev->classname && strncmp( STRING( pEntity->pev->classname ), "monster_", 8 ) == 0 )
+		Coop_Log( "[COOP] spawn of %s '%s' rejected: %s\n", STRING( pEntity->pev->classname ), STRING( pEntity->pev->targetname ), why );
+}
+
 int DispatchSpawn( edict_t *pent )
 {
 	CBaseEntity *pEntity = (CBaseEntity *)GET_PRIVATE( pent );
@@ -157,9 +164,15 @@ int DispatchSpawn( edict_t *pent )
 		if( pEntity )
 		{
 			if( g_pGameRules && !g_pGameRules->IsAllowedToSpawn( pEntity ) )
+			{
+				CoopSpawnRejected( pEntity, "game rules" );
 				return -1;	// return that this entity should be deleted
+			}
 			if( pEntity->pev->flags & FL_KILLME )
+			{
+				CoopSpawnRejected( pEntity, "it removed itself while spawning" );
 				return -1;
+			}
 		}
 
 		// Handle global stuff here
@@ -170,7 +183,10 @@ int DispatchSpawn( edict_t *pent )
 			{
 				// Already dead? delete
 				if( pGlobal->state == GLOBAL_DEAD )
+				{
+					CoopSpawnRejected( pEntity, "its global name is marked dead" );
 					return -1;
+				}
 				else if( !FStrEq( STRING( gpGlobals->mapname ), pGlobal->levelName ) )
 					pEntity->MakeDormant();	// Hasn't been moved to this level yet, wait but stay alive
 				// In this level & not dead, continue on as normal

@@ -465,6 +465,52 @@ void CCineAI::PossessEntity( void )
 	}
 }
 
+// once per map, the first time a script does not find its monster: which monsters exist and what
+// carries that name, to tell "was never created" from "exists but is not a monster yet"
+static void CoopDumpMonsters( const char *want )
+{
+	static char dumpedMap[64];
+	int shown = 0, named = 0, monsters = 0;
+
+	if( !g_pGameRules || !g_pGameRules->IsCoOp() )
+		return;
+
+	if( strncmp( dumpedMap, STRING( gpGlobals->mapname ), sizeof( dumpedMap ) - 1 ) == 0 )
+		return;
+
+	strncpy( dumpedMap, STRING( gpGlobals->mapname ), sizeof( dumpedMap ) - 1 );
+	dumpedMap[sizeof( dumpedMap ) - 1] = '\0';
+
+	Coop_Log( "[COOP] who is there when '%s' is not found (map %s, t=%.1f):\n", want, STRING( gpGlobals->mapname ), gpGlobals->time );
+
+	for( int i = 1; i < gpGlobals->maxEntities; i++ )
+	{
+		edict_t *pe = INDEXENT( i );
+
+		if( !pe || pe->free || !pe->pvPrivateData )
+			continue;
+
+		entvars_t *v = &pe->v;
+		const bool hasName = v->targetname && FStrEq( STRING( v->targetname ), want );
+		const bool isMonster = ( v->flags & FL_MONSTER ) || ( v->classname && strncmp( STRING( v->classname ), "monster_", 8 ) == 0 );
+
+		if( !hasName && !isMonster )
+			continue;
+
+		if( hasName )
+			named++;
+
+		if( isMonster )
+			monsters++;
+
+		if( shown++ < 40 )
+			Coop_Log( "[COOP]   #%d %s '%s' flags 0x%x health %d at %d %d %d%s\n", i, STRING( v->classname ), STRING( v->targetname ),
+				v->flags, (int)v->health, (int)v->origin.x, (int)v->origin.y, (int)v->origin.z, hasName ? "  <- the name asked for" : "" );
+	}
+
+	Coop_Log( "[COOP]   %d monsters, %d entities named '%s'\n", monsters, named, want );
+}
+
 void CCineMonster::CineThink( void )
 {
 	if( FindEntity() )
@@ -477,6 +523,7 @@ void CCineMonster::CineThink( void )
 	{
 		CancelScript();
 		COOP_LOG( "[COOP] script '%s' can't find monster '%s'\n", STRING( pev->targetname ), STRING( m_iszEntity ) );
+		CoopDumpMonsters( STRING( m_iszEntity ));
 		ALERT( at_aiconsole, "script \"%s\" can't find monster \"%s\"\n", STRING( pev->targetname ), STRING( m_iszEntity ) );
 		pev->nextthink = gpGlobals->time + 1.0f;
 	}
