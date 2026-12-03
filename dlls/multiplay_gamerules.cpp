@@ -1926,34 +1926,6 @@ static CBasePlayer *Coop_Player( int index )
 	return (CBasePlayer *)pEnt;
 }
 
-void Coop_Log( const char *fmt, ... )
-{
-	static char lastMap[64];
-	static int lines;
-	char buffer[512];
-	va_list args;
-
-	if( !g_pGameRules || !g_pGameRules->IsCoOp() )
-		return;
-
-	// the cap counts per map, so a level that fires thousands of targets cannot flood the log
-	if( strncmp( lastMap, STRING( gpGlobals->mapname ), sizeof( lastMap ) - 1 ) != 0 )
-	{
-		strncpy( lastMap, STRING( gpGlobals->mapname ), sizeof( lastMap ) - 1 );
-		lastMap[sizeof( lastMap ) - 1] = '\0';
-		lines = 0;
-	}
-
-	if( ++lines > 600 )
-		return;
-
-	va_start( args, fmt );
-	vsnprintf( buffer, sizeof( buffer ), fmt, args );
-	va_end( args );
-
-	g_engfuncs.pfnServerPrint( buffer );
-}
-
 BOOL Coop_IsLeader( CBaseEntity *pPlayer )
 {
 	return pPlayer && pPlayer->edict() && ENTINDEX( pPlayer->edict() ) == 1;
@@ -1977,6 +1949,11 @@ static void Coop_Look( CBasePlayer *pPlayer, char *infobuffer )
 
 	if( !FStrEq( g_engfuncs.pfnInfoKeyValue( infobuffer, "model" ), "gordon" ) )
 		g_engfuncs.pfnSetClientKeyValue( index, infobuffer, "model", "gordon" );
+
+	// the lobby of the split screen lets every player choose the colors (wii_coop_ownhue 1): then
+	// they are kept, and only without that choice each slot gets its own
+	if( CVAR_GET_FLOAT( "wii_coop_ownhue" ) != 0 )
+		return;
 
 	if( !FStrEq( g_engfuncs.pfnInfoKeyValue( infobuffer, "topcolor" ), g_szCoopHue[slot] ) )
 		g_engfuncs.pfnSetClientKeyValue( index, infobuffer, "topcolor", g_szCoopHue[slot] );

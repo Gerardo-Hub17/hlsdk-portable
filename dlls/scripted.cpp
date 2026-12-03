@@ -35,10 +35,6 @@
 #include "schedule.h"
 #include "scripted.h"
 #include "defaultai.h"
-#include "gamerules.h"
-
-// scripted events of the campaign in co-op: written to the log (xash_debug.log) to find out which one stops
-#define COOP_LOG Coop_Log
 
 /*
 classname "scripted_sequence"
@@ -149,8 +145,6 @@ void CCineMonster::Spawn( void )
 		m_interruptable = FALSE;
 	else
 		m_interruptable = TRUE;
-
-	COOP_LOG( "[COOP] scripted_sequence '%s' for monster '%s' (idle '%s', flags %d)\n", STRING( pev->targetname ), STRING( m_iszEntity ), STRING( m_iszIdle ), pev->spawnflags );
 }
 
 //=========================================================
@@ -181,8 +175,6 @@ void CCineMonster::Use( CBaseEntity *pActivator, CBaseEntity *pCaller, USE_TYPE 
 	// do I already know who I should use
 	CBaseEntity *pEntity = m_hTargetEnt;
 	CBaseMonster *pTarget = NULL;
-
-	COOP_LOG( "[COOP] script '%s' used (monster '%s', t=%.1f)\n", STRING( pev->targetname ), STRING( m_iszEntity ), gpGlobals->time );
 
 	if( pEntity )
 		pTarget = pEntity->MyMonsterPointer();
@@ -287,8 +279,6 @@ int CCineMonster::FindEntity( void )
 				return TRUE;
 			}
 			ALERT( at_console, "Found %s, but can't play!\n", STRING( m_iszEntity ));
-			COOP_LOG( "[COOP] script '%s': found '%s' but it can't play (state %d, ideal %d, cine %s, alive %d)\n", STRING( pev->targetname ), STRING( m_iszEntity ),
-				(int)pTarget->m_MonsterState, (int)pTarget->m_IdealMonsterState, pTarget->m_pCine ? "yes" : "no", (int)pTarget->IsAlive() );
 		}
 		pentTarget = FIND_ENTITY_BY_TARGETNAME( pentTarget, STRING( m_iszEntity ) );
 		pTarget = NULL;
@@ -465,65 +455,16 @@ void CCineAI::PossessEntity( void )
 	}
 }
 
-// once per map, the first time a script does not find its monster: which monsters exist and what
-// carries that name, to tell "was never created" from "exists but is not a monster yet"
-static void CoopDumpMonsters( const char *want )
-{
-	static char dumpedMap[64];
-	int shown = 0, named = 0, monsters = 0;
-
-	if( !g_pGameRules || !g_pGameRules->IsCoOp() )
-		return;
-
-	if( strncmp( dumpedMap, STRING( gpGlobals->mapname ), sizeof( dumpedMap ) - 1 ) == 0 )
-		return;
-
-	strncpy( dumpedMap, STRING( gpGlobals->mapname ), sizeof( dumpedMap ) - 1 );
-	dumpedMap[sizeof( dumpedMap ) - 1] = '\0';
-
-	Coop_Log( "[COOP] who is there when '%s' is not found (map %s, t=%.1f):\n", want, STRING( gpGlobals->mapname ), gpGlobals->time );
-
-	for( int i = 1; i < gpGlobals->maxEntities; i++ )
-	{
-		edict_t *pe = INDEXENT( i );
-
-		if( !pe || pe->free || !pe->pvPrivateData )
-			continue;
-
-		entvars_t *v = &pe->v;
-		const bool hasName = v->targetname && FStrEq( STRING( v->targetname ), want );
-		const bool isMonster = ( v->flags & FL_MONSTER ) || ( v->classname && strncmp( STRING( v->classname ), "monster_", 8 ) == 0 );
-
-		if( !hasName && !isMonster )
-			continue;
-
-		if( hasName )
-			named++;
-
-		if( isMonster )
-			monsters++;
-
-		if( shown++ < 40 )
-			Coop_Log( "[COOP]   #%d %s '%s' flags 0x%x health %d at %d %d %d%s\n", i, STRING( v->classname ), STRING( v->targetname ),
-				v->flags, (int)v->health, (int)v->origin.x, (int)v->origin.y, (int)v->origin.z, hasName ? "  <- the name asked for" : "" );
-	}
-
-	Coop_Log( "[COOP]   %d monsters, %d entities named '%s'\n", monsters, named, want );
-}
-
 void CCineMonster::CineThink( void )
 {
 	if( FindEntity() )
 	{
 		PossessEntity();
-		COOP_LOG( "[COOP] script '%s' using monster '%s'\n", STRING( pev->targetname ), STRING( m_iszEntity ) );
 		ALERT( at_aiconsole, "script \"%s\" using monster \"%s\"\n", STRING( pev->targetname ), STRING( m_iszEntity ) );
 	}
 	else
 	{
 		CancelScript();
-		COOP_LOG( "[COOP] script '%s' can't find monster '%s'\n", STRING( pev->targetname ), STRING( m_iszEntity ) );
-		CoopDumpMonsters( STRING( m_iszEntity ));
 		ALERT( at_aiconsole, "script \"%s\" can't find monster \"%s\"\n", STRING( pev->targetname ), STRING( m_iszEntity ) );
 		pev->nextthink = gpGlobals->time + 1.0f;
 	}
